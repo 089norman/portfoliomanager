@@ -485,12 +485,13 @@ $("#syncBtn").addEventListener("click", async () => {
 });
 $("#loginCancel").addEventListener("click", () => dlg.close());
 $("#loginForm").addEventListener("submit", e => e.preventDefault());
-// Enter in PIN- oder TAN-Feld wirkt wie ein Klick auf den Anmelde-Knopf
-["#pinInput", "#tanInput"].forEach(sel => $(sel).addEventListener("keydown", e => {
-  if (e.key !== "Enter" || e.isComposing) return;
+// Enter im Anmeldefenster wirkt wie ein Klick auf den Anmelde-Knopf
+// (außer ein Knopf hat gerade den Fokus - der reagiert dann selbst auf Enter)
+dlg.addEventListener("keydown", e => {
+  if (e.key !== "Enter" || e.isComposing || e.target.tagName === "BUTTON") return;
   e.preventDefault();
   if (!$("#loginNext").disabled) $("#loginNext").click();
-}));
+});
 $("#loginNext").addEventListener("click", async () => {
   const btn = $("#loginNext");
   btn.disabled = true;

@@ -34,6 +34,9 @@ async def local_only(request: Request, call_next):
     response = await call_next(request)
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
+    elif request.url.path.startswith("/static/"):
+        # Browser muss bei jedem Laden nachfragen, damit nach einem Update nie alter Code läuft
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 
