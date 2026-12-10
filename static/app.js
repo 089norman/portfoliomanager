@@ -323,43 +323,103 @@ async function loadChart() {
 
 // ---------- Aufteilung ----------
 const SERIES = ["--s1", "--s2", "--s3", "--s4", "--s5", "--s6", "--s7"];
+const ALLOC_LABEL = { sector: "Branche", type: "Produktart" };
+state.allocSel = null;   // angeklicktes Segment: { key, name }
 function groupBy(key) {
   const sums = new Map();
   for (const p of state.data.positions) if (p.value) sums.set(p[key], (sums.get(p[key]) || 0) + p.value);
-  let items = [...sums].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+  let items = [...sums].map(([name, value]) => ({ name, value, keys: [name] })).sort((a, b) => b.value - a.value);
   if (items.length > SERIES.length + 1) {   // nie mehr als 8 Farben: Rest zusammenfassen
     const rest = items.slice(SERIES.length);
     items = items.slice(0, SERIES.length);
-    items.push({ name: `Sonstige (${rest.length})`, value: rest.reduce((s, i) => s + i.value, 0), other: true });
+    items.push({ name: `Sonstige (${rest.length})`, value: rest.reduce((s, i) => s + i.value, 0), other: true, keys: rest.map(r => r.name) });
   }
   return items;
 }
-function renderPie(canvasId, legendId, key) {
+function selectAlloc(key, name) {
+  const same = state.allocSel && state.allocSel.key === key && state.allocSel.name === name;
+  state.allocSel = same ? null : { key, name };
+  renderAllocation();
+  if (state.allocSel) $("#allocDetail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+function renderPie(canvasId, legendId, key, clickable) {
   const items = groupBy(key);
   const total = items.reduce((s, i) => s + i.value, 0);
   const colors = items.map((it, i) => cssVar(it.other || i >= SERIES.length ? "--s8" : SERIES[i]));
+  const sel = clickable && state.allocSel && state.allocSel.key === key ? items.findIndex(i => i.name === state.allocSel.name) : -1;
   if (state.charts[canvasId]) state.charts[canvasId].destroy();
   state.charts[canvasId] = new Chart($("#" + canvasId), {
     type: "doughnut",
-    data: { labels: items.map(i => i.name), datasets: [{ data: items.map(i => i.value), backgroundColor: colors, borderColor: cssVar("--surface"), borderWidth: 2, hoverOffset: 4 }] },
+    data: { labels: items.map(i => i.name), datasets: [{
+      data: items.map(i => i.value), borderColor: cssVar("--surface"), borderWidth: 2, hoverOffset: 4,
+      // Ist ein Segment gewählt, treten die anderen zurück
+      backgroundColor: colors.map((c, i) => (sel >= 0 && i !== sel ? c + "55" : c)),
+      offset: items.map((_, i) => (i === sel ? 10 : 0)),
+    }] },
     options: {
-      maintainAspectRatio: false, animation: false, cutout: "58%",
+      maintainAspectRatio: false, animation: false, cutout: "58%", layout: { padding: clickable ? 10 : 0 },
       plugins: {
         legend: { display: false },
-        tooltip: { callbacks: { label: c => ` ${fmtEur.format(c.parsed)} · ${fmtShare.format(c.parsed / total * 100)} %` } },
+        tooltip: { callbacks: {
+          label: c => ` ${fmtEur.format(c.parsed)} · ${fmtShare.format(c.parsed / total * 100)} %`,
+          footer: () => (clickable ? "Klicken für die Wertpapiere" : ""),
+        } },
       },
+      // Neuzeichnen erst nach dem Klick-Ereignis, sonst stolpert Chart.js über das zerstörte Diagramm
+      onClick: clickable ? (e, els) => { if (els.length) { const n = items[els[0].index].name; setTimeout(() => selectAlloc(key, n)); } } : undefined,
+      onHover: clickable ? (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; } : undefined,
     },
   });
   $("#" + legendId).replaceChildren(...items.map((it, i) => {
     const sw = el("i"); sw.style.background = colors[i];
-    return el("li", {}, sw, el("span", { class: "n", title: it.name }, it.name), el("span", { class: "v" }, eur(it.value)), el("span", { class: "p" }, fmtShare.format(it.value / total * 100) + " %"));
+    const attrs = clickable ? {
+      class: "clickable" + (i === sel ? " active" : ""), tabindex: 0, role: "button", "aria-pressed": i === sel ? "true" : "false",
+      title: "Klicken für die Wertpapiere in dieser Kategorie",
+      onclick: () => selectAlloc(key, it.name),
+      onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectAlloc(key, it.name); } },
+    } : {};
+    return el("li", attrs, sw, el("span", { class: "n", title: it.name }, it.name), el("span", { class: "v" }, eur(it.value)), el("span", { class: "p" }, fmtShare.format(it.value / total * 100) + " %"));
   }));
+  return { items, colors };
+}
+function renderAllocDetail(groups) {
+  const box = $("#allocDetail");
+  const sel = state.allocSel;
+  const g = sel && groups[sel.key];
+  const idx = g ? g.items.findIndex(i => i.name === sel.name) : -1;
+  if (idx < 0) { state.allocSel = null; box.hidden = true; return; }
+  const item = g.items[idx], color = g.colors[idx];
+  const all = state.data.positions.filter(p => p.value);
+  const total = all.reduce((s, p) => s + p.value, 0);
+  const members = all.filter(p => item.keys.includes(p[sel.key])).sort((a, b) => b.value - a.value);
+  const rows = members.map(p => {
+    const share = p.value / item.value * 100;
+    const bar = el("span", { class: "bar" }); bar.style.width = share + "%"; bar.style.background = color;
+    return el("tr", {},
+      el("td", { class: "left" }, el("span", { class: "name" }, p.name), el("span", { class: "ids" }, p.isin + (item.other ? " · " + p[sel.key] : ""))),
+      el("td", {}, eur(p.value)),
+      el("td", {}, el("div", { class: "share" }, el("span", { class: "bar-track" }, bar), el("b", {}, fmtShare.format(share) + " %"))),
+      el("td", {}, fmtShare.format(p.value / total * 100) + " %"));
+  });
+  const sw = el("i", { class: "sw" }); sw.style.background = color;
+  box.replaceChildren(
+    el("div", { class: "detail-head" },
+      el("div", {},
+        el("h2", {}, sw, `${ALLOC_LABEL[sel.key]}: ${item.name}`),
+        el("p", { class: "muted" }, `${members.length} ${members.length === 1 ? "Wertpapier" : "Wertpapiere"} · ${eur(item.value)} · ${fmtShare.format(item.value / total * 100)} % deines Depots`)),
+      el("button", { class: "ghost", type: "button", onclick: () => selectAlloc(sel.key, sel.name) }, "Schließen")),
+    el("div", { class: "table-wrap" }, el("table", { class: "detail-table" },
+      el("thead", {}, el("tr", {},
+        el("th", { class: "left" }, "Wertpapier"), el("th", {}, "Wert"),
+        el("th", {}, `Anteil an ${ALLOC_LABEL[sel.key] === "Branche" ? "der Branche" : "der Produktart"}`), el("th", {}, "Anteil am Depot"))),
+      el("tbody", {}, ...rows))));
+  box.hidden = false;
 }
 function renderAllocation() {
   if (state.tab !== "allocation" || !state.data || !state.data.positions.length) return;
-  renderPie("pieName", "legName", "name");
-  renderPie("pieSector", "legSector", "sector");
-  renderPie("pieType", "legType", "type");
+  renderPie("pieName", "legName", "name", false);
+  const groups = { sector: renderPie("pieSector", "legSector", "sector", true), type: renderPie("pieType", "legType", "type", true) };
+  renderAllocDetail(groups);
 }
 
 // ---------- Einstellungen ----------

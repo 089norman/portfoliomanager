@@ -145,6 +145,21 @@ td .ids { color: var(--muted); font-size: 12px; }
 .legend li:last-child { border-bottom: 0; }
 .legend i { width: 10px; height: 10px; border-radius: 3px; display: block; }
 .legend .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legend li.clickable { cursor: pointer; border-radius: 6px; padding-left: 4px; padding-right: 4px; margin: 0 -4px; }
+.legend li.clickable:hover { background: var(--surface-2); }
+.legend li.active { background: var(--surface-2); font-weight: 600; }
+.legend li.clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.card .hint { font-size: 12.5px; margin: -6px 0 4px; }
+.alloc-detail { margin-top: 16px; }
+.detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+.detail-head h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.detail-head p { margin: 0; }
+.detail-head .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.detail-table td.left .name { max-width: none; }
+.detail-table .share { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.bar-track { width: 120px; height: 8px; border-radius: 99px; background: var(--grid); overflow: hidden; display: inline-block; }
+.bar-track .bar { display: block; height: 100%; border-radius: 99px; }
+@media (max-width: 700px) { .bar-track { width: 48px; } .detail-table th, .detail-table td { padding: 8px 6px; } }
 .legend .v { color: var(--text-2); }
 .legend .p { font-weight: 600; min-width: 52px; text-align: right; }
 
