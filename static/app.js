@@ -481,6 +481,7 @@ $("#syncBtn").addEventListener("click", async () => {
     $("#pinInput").value = ""; $("#tanInput").value = "";
     $("#loginNext").textContent = "Anmelden"; $("#loginNext").disabled = false;
     dlg.showModal();
+    (st.pin_saved ? $("#loginNext") : $("#pinInput")).focus();
   } catch (e) { toast(e.message); } finally { btn.disabled = false; }
 });
 $("#loginCancel").addEventListener("click", () => dlg.close());
@@ -517,7 +518,16 @@ $("#loginNext").addEventListener("click", async () => {
     }
   } catch (e) {
     loginError(e.message);
-  } finally { btn.disabled = false; }
+  } finally {
+    btn.disabled = false;
+    // Fokus im Fenster halten, damit Enter auch im nächsten Schritt wirkt:
+    // ins TAN-Feld, falls eins gebraucht wird, sonst auf den Knopf („Freigabe bestätigt“)
+    if (dlg.open) {
+      const tan = $("#tanInput");
+      if (loginStep === "tan" && !$("#tanLabel").hidden) tan.focus();
+      else if (loginStep === "tan" || !$("#pinInput").offsetParent) btn.focus();
+    }
+  }
 });
 
 // ---------- Start ----------
